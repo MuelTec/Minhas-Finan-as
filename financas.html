@@ -107,6 +107,24 @@ input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--
 .lsum div{flex:1;background:var(--tint);border:1px solid var(--ln);border-radius:16px;padding:11px 13px}
 .lsum small{display:block;font-size:12px;color:var(--mut)}
 .lsum b{font-size:18px;font-weight:700}
+/* Resumo: total de gastos, adiantamento e saldo a prestar contas */
+.bk{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 0;font-size:14.5px;border-bottom:1px solid var(--ln)}
+.bk:last-child{border-bottom:0}
+.bk span{color:var(--mut)}
+.bk b{font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bk.tot{border-top:2px solid var(--ln);margin-top:4px;padding-top:12px}
+.bk.tot span{color:var(--ink);font-weight:700}
+.bk.tot b{font-size:19px;font-weight:800}
+/* Item já pago: valor riscado + etiqueta */
+.tbl tr.pg td.v{text-decoration:line-through;opacity:.5}
+.tbl .tag{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--ok);background:rgba(14,158,144,.13);border-radius:8px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.tbl th.ckh,.tbl td.ck{width:30px;padding-right:8px}
+.tbl td.ck input{width:20px;height:20px;accent-color:var(--ac);margin:1px 0 0}
+.tbl tfoot tr+tr td{border-top:1px dashed var(--ln);font-size:15px}
+/* Caixa de adiantamento / item pago no formulário */
+.ck{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--ln);border-radius:14px;background:var(--tint);cursor:pointer;font-size:14px;line-height:1.35}
+.ck input{width:22px;height:22px;accent-color:var(--ac);flex:none;margin:0}
+.ck small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 /* --- Rosquinha minimalista: anel fino, pontas arredondadas, traço que se desenha --- */
 @keyframes dsegIn{from{stroke-dasharray:0 var(--c)}to{stroke-dasharray:var(--l) var(--c)}}
@@ -1150,6 +1168,12 @@ let openLid=null; // lista aberta na aba Anotações
 const LCATS=['','Alimentação','Transporte','Hospedagem','Lazer','Compras','Saúde','Outros'];
 const listOf=id=>S.lists.find(x=>x.id==id);
 const listTotal=l=>(l&&Array.isArray(l.items)?l.items:[]).reduce((s,x)=>s+(+x.amt||0),0);
+// Adiantamento (informado na lista) + itens já pagos: os dois abatem do saldo final
+const listAdv=l=>(l&&+l.paid>0)?+l.paid:0;
+const listPaidItens=l=>(l&&Array.isArray(l.items)?l.items:[]).reduce((s,x)=>s+(x.paid?(+x.amt||0):0),0);
+const listPaid=l=>listAdv(l)+listPaidItens(l);
+const listSaldo=l=>listTotal(l)-listPaid(l);
+const saldoLabel=l=>listSaldo(l)<0?'Adiantamento excede os gastos':'Saldo a prestar contas';
 const listSorted=l=>(l&&Array.isArray(l.items)?l.items:[]).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||(a.id||0)-(b.id||0));
 const ldate=(s,y)=>{const d=new Date(String(s||'')+'T12:00');return isNaN(d)?(s||''):fd(d,y)};
 const nItens=n=>n===1?'1 item':n+' itens';
@@ -1161,26 +1185,55 @@ function listTab(){
  return `<h1>Anotações e listas</h1>
  <button class="b p w" onclick="listSheet()">${ico('add-outline',18)} Nova lista</button>
  <div class="mu" style="font-size:13px;margin:10px 0 14px">Organize gastos à parte: uma viagem, um evento, as compras de uma obra. Cada lista vira um arquivo Excel ou uma imagem da tabela pronta para mandar no zap/e-mail.</div>
- <div class="cd">${ls.length?ls.map(l=>`<div class="r" onclick="openLid=${l.id};render();scrollTo(0,0)"><div class="t"><div>${esc(l.title||'Sem título')}</div><div class="mu">${nItens((l.items||[]).length)} · ${ldate(l.date,true)}</div></div><div class="v">${BRL.format(listTotal(l))}</div></div>`).join(''):'<div class="em">Nenhuma lista ainda. Toque em “Nova lista” para começar — ex.: “Viagem cliente São Paulo”.</div>'}</div>`;
+ <div class="cd">${ls.length?ls.map(l=>{const pg=listPaid(l);return`<div class="r" onclick="openLid=${l.id};render();scrollTo(0,0)"><div class="t"><div>${esc(l.title||'Sem título')}</div><div class="mu">${nItens((l.items||[]).length)} · ${ldate(l.date,true)}${pg>0?` · ${BRL.format(pg)} abatidos`:''}</div></div><div class="v">${BRL.format(listTotal(l))}</div></div>`}).join(''):'<div class="em">Nenhuma lista ainda. Toque em “Nova lista” para começar — ex.: “Viagem cliente São Paulo”.</div>'}</div>`;
 }
 
 function listDetail(l){
- const it=listSorted(l),tot=listTotal(l);
+ const it=listSorted(l),tot=listTotal(l),adv=listAdv(l),pi=listPaidItens(l),saldo=listSaldo(l),temAbat=(adv+pi)>0,neg=saldo<0;
+ const saldoTxt=BRL.format(neg?-saldo:saldo);
  return `<div class="mb"><button class="ib" aria-label="Voltar" onclick="openLid=null;render()">${ico('chevron-back',20)}</button><b>Anotações</b><button class="ib" aria-label="Editar lista" onclick="listSheet(${l.id})">${ico('create-outline',18)}</button></div>
  <h1>${esc(l.title||'Sem título')}</h1>
  <div class="mu" style="margin:-8px 0 14px">Criada em ${ldate(l.date,true)}</div>
- <div class="lsum"><div><small>Itens</small><b>${it.length}</b></div><div><small>Total</small><b>${BRL.format(tot)}</b></div></div>
+ <div class="lsum"><div><small>Itens</small><b>${it.length}</b></div><div><small>${saldoLabel(l)}</small><b class="${neg?'out':''}">${saldoTxt}</b></div></div>
+ ${temAbat?`<div class="cd" style="padding:12px 18px">
+  <div class="bk"><span>Total de gastos</span><b>${BRL.format(tot)}</b></div>
+  ${adv>0?`<div class="bk"><span>Adiantamento</span><b class="out">− ${BRL.format(adv)}</b></div>`:''}
+  ${pi>0?`<div class="bk"><span>Itens já pagos (${it.filter(x=>x.paid).length})</span><b class="out">− ${BRL.format(pi)}</b></div>`:''}
+  <div class="bk tot"><span>${saldoLabel(l)}</span><b class="${neg?'out':''}">${saldoTxt}</b></div>
+ </div>`:''}
  <div class="cd"><table class="tbl">
-  <thead><tr><th>Data</th><th>Descrição</th><th class="v">Valor</th></tr></thead>
-  <tbody>${it.length?it.map(x=>`<tr onclick="listItemSheet(${l.id},${x.id})"><td class="d">${ldate(x.date)}</td><td>${esc(x.name||'—')}${x.cat?`<span class="sub">${esc(x.cat)}</span>`:''}</td><td class="v">${BRL.format(+x.amt||0)}</td></tr>`).join(''):'<tr><td colspan="3" class="em">Nenhum item ainda. Toque em “Novo item” para lançar o primeiro gasto.</td></tr>'}</tbody>
-  ${it.length?`<tfoot><tr><td colspan="2">TOTAL</td><td class="v">${BRL.format(tot)}</td></tr></tfoot>`:''}
+  <thead><tr><th class="ckh" aria-label="Pago"></th><th>Data</th><th>Descrição</th><th class="v">Valor</th></tr></thead>
+  <tbody>${it.length?it.map(x=>`<tr class="${x.paid?'pg':''}" onclick="listItemSheet(${l.id},${x.id})"><td class="ck"><input type="checkbox" ${x.paid?'checked':''} aria-label="Marcar como pago" onclick="event.stopPropagation();toggleItemPaid(${l.id},${x.id})"></td><td class="d">${ldate(x.date)}</td><td>${esc(x.name||'—')}${x.cat?`<span class="sub">${esc(x.cat)}</span>`:''}${x.paid?'<span class="tag">pago</span>':''}</td><td class="v">${BRL.format(+x.amt||0)}</td></tr>`).join(''):'<tr><td colspan="4" class="em">Nenhum item ainda. Toque em “Novo item” para lançar o primeiro gasto.</td></tr>'}</tbody>
+  ${it.length?`<tfoot><tr><td colspan="3">TOTAL DE GASTOS</td><td class="v">${BRL.format(tot)}</td></tr>${temAbat?`<tr><td colspan="3">${saldoLabel(l)}</td><td class="v ${neg?'out':''}">${saldoTxt}</td></tr>`:''}</tfoot>`:''}
  </table></div>
  <button class="b p w" onclick="listItemSheet(${l.id})">${ico('add-outline',18)} Novo item</button>
+ <button class="b w" style="margin-top:8px" onclick="advSheet(${l.id})">${ico('cash-outline',18)} Adiantamento / valor já pago${adv>0?` · ${BRL.format(adv)}`:''}</button>
  <button class="b w" style="margin-top:8px" onclick="exportXlsx(${l.id})">${ico('cloud-download-outline',18)} Gerar arquivo Excel (.xlsx)</button>
  <button class="b w" style="margin-top:8px" onclick="shareTableImg(${l.id})">${ico('clipboard-outline',18)} Gerar imagem da tabela (print)</button>
  <div class="mu" style="font-size:12.5px;margin-top:10px">No celular os botões abrem a tela de compartilhar (WhatsApp, e-mail, Drive); no computador baixam o arquivo.</div>
  <div style="margin-top:18px"><button class="b d" onclick="delList(${l.id})">${ico('trash-outline',16)} Excluir lista</button></div>`;
 }
+
+// Marca/desmarca “item já pago” direto na tabela (abate do saldo final)
+function toggleItemPaid(lid,iid){
+ const l=listOf(lid);if(!l)return;
+ const it=(l.items||[]).find(x=>x.id==iid);if(!it)return;
+ it.paid=!it.paid;save();render();
+}
+
+// --- Adiantamento / valor já pago da lista ---
+function advSheet(lid){
+ const l=listOf(lid);if(!l)return;
+ sheet(`${ico('cash-outline',18)} Adiantamento / valor já pago`,
+  F('Valor (R$)',inp('f_a',l.paid>0?String(l.paid).replace('.',','):'','inputmode="decimal" placeholder="0,00"'))+
+  '<div class="mu" style="font-size:12.5px">Ex.: adiantamento da empresa, ou valor que você já quitou por fora. Esse valor é abatido do total de gastos para fechar o saldo a prestar contas.<br>Para marcar gasto por gasto, use a caixinha ao lado de cada item da tabela.</div>'+
+  (l.paid>0?`<button class="b d" style="margin-top:10px" onclick="advClear(${lid})">${ico('trash-outline',16)} Zerar adiantamento</button>`:''),
+  ()=>{const s=v('f_a').trim();
+   if(s==='' ){l.paid=0;return}
+   const a=num(s);if(!(a>=0))return'Informe um valor válido ou deixe em branco para zerar.';
+   l.paid=a});
+}
+function advClear(lid){const l=listOf(lid);if(!l)return;l.paid=0;close()}
 
 function listSheet(id){
  const l=id?listOf(id):null;if(id&&!l)return;
@@ -1200,10 +1253,11 @@ function listItemSheet(lid,iid){
  sheet(`${ico(iid?'create-outline':'add-outline',18)} ${iid?'Editar':'Novo'} item`,
   F('Data',inp('f_d',it.date,'type="date"'))+F('Descrição (o que foi?)',inp('f_n',it.name,'placeholder="Ex.: Almoço na rodoviária"'))+
   F('Categoria',sel('f_c',LCATS.map(c=>[c,c||'Sem categoria']),it.cat||''))+
-  F('Valor (R$)',inp('f_a',it.amt===''||it.amt==null?'':String(it.amt).replace('.',','),'inputmode="decimal" placeholder="0,00"')),
+  F('Valor (R$)',inp('f_a',it.amt===''||it.amt==null?'':String(it.amt).replace('.',','),'inputmode="decimal" placeholder="0,00"'))+
+  `<label class="ck"><input type="checkbox" id="f_p" ${it.paid?'checked':''}><span>Já pago / quitado<small>Conta no total de gastos, mas abate no saldo a prestar contas.</small></span></label>`,
   ()=>{const n=v('f_n').trim(),a=num(v('f_a'));
    if(!n)return'Descreva o gasto.';if(!(a>=0))return'Informe o valor (use 0,00 se não tiver custo).';if(!v('f_d'))return'Escolha a data.';
-   const o={id:it.id||Date.now(),date:v('f_d'),name:n,cat:v('f_c'),amt:a};
+   const o={id:it.id||Date.now(),date:v('f_d'),name:n,cat:v('f_c'),amt:a,paid:!!(document.getElementById('f_p')||{}).checked};
    if(iid)Object.assign(it,o);else{l.items=l.items||[];l.items.push(o)}},
   iid?()=>{l.items=(l.items||[]).filter(x=>x.id!=iid)}:null);
 }
@@ -1269,17 +1323,22 @@ const xNum=(ref,n,st)=>`<c r="${ref}"${st?' s="'+st+'"':''}><v>${n}</v></c>`;
 const xRow=(r,cells)=>cells&&cells.length?`<row r="${r}">${cells.join('')}</row>`:`<row r="${r}"/>`;
 const sheetTitle=t=>{let s=String(t||'').replace(/[\\\/\?\*\[\]\:]/g,' ').replace(/[\x00-\x1F]/g,' ').replace(/\s+/g,' ').trim().replace(/^'+|'+$/g,'').slice(0,31).trim();
  return !s||/^history$/i.test(s)?'Relatorio':s};
-const XL_STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${XNS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="R$ #,##0.00"/></numFmts><fonts count="3"><font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3B1E5C"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+const XL_STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${XNS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="R$ #,##0.00"/></numFmts><fonts count="3"><font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3B1E5C"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 function exportXlsx(lid){
  const l=listOf(lid);if(!l)return;
- const it=listSorted(l),tot=listTotal(l),rows=[];let r=0;
+ const it=listSorted(l),tot=listTotal(l),adv=listAdv(l),pi=listPaidItens(l),saldo=listSaldo(l),temAbat=(adv+pi)>0,neg=saldo<0;
+ const rows=[];let r=0;
+ const money=v=>(Math.round((+v||0)*100)/100).toFixed(2);
  r=1;rows.push(xRow(r,[xStr('A'+r,l.title||'Lista de gastos',3)]));
  r=2;rows.push(xRow(r,[xStr('A'+r,`Relatório de gastos · gerado em ${fd(new Date(),true)} · Minhas Finanças`)]));
- r=4;rows.push(xRow(r,[xStr('A'+r,'Data',1),xStr('B'+r,'Categoria',1),xStr('C'+r,'Descrição',1),xStr('D'+r,'Valor (R$)',1)]));
+ r=4;rows.push(xRow(r,[xStr('A'+r,'Data',1),xStr('B'+r,'Categoria',1),xStr('C'+r,'Descrição',1),xStr('D'+r,'Valor (R$)',1),xStr('E'+r,'Pago',1)]));
  r=5;
- it.forEach(x=>{rows.push(xRow(r,[xStr('A'+r,ldate(x.date,true)),xStr('B'+r,x.cat||'Sem categoria'),xStr('C'+r,x.name||''),xNum('D'+r,(Math.round((+x.amt||0)*100)/100).toFixed(2),2)]));r++});
- rows.push(xRow(r,[xStr('A'+r,'TOTAL',3),xStr('C'+r,nItens(it.length)),xNum('D'+r,(Math.round(tot*100)/100).toFixed(2),2)]));
+ it.forEach(x=>{rows.push(xRow(r,[xStr('A'+r,ldate(x.date,true)),xStr('B'+r,x.cat||'Sem categoria'),xStr('C'+r,x.name||''),xNum('D'+r,money(x.amt),2),xStr('E'+r,x.paid?'Sim':'')]));r++});
+ rows.push(xRow(r,[xStr('A'+r,'TOTAL DE GASTOS',3),xStr('C'+r,nItens(it.length)),xNum('D'+r,money(tot),2)]));r++;
+ if(adv>0){rows.push(xRow(r,[xStr('A'+r,'ADIANTAMENTO'),xNum('D'+r,money(-adv),2)]));r++}
+ if(pi>0){rows.push(xRow(r,[xStr('A'+r,`ITENS JÁ PAGOS (${it.filter(x=>x.paid).length})`),xNum('D'+r,money(-pi),2)]));r++}
+ if(temAbat)rows.push(xRow(r,[xStr('A'+r,saldoLabel(l),3),xNum('D'+r,money(neg?-saldo:saldo),4)]));
  const sn=xesc(sheetTitle(l.title));
  const files=[
   {n:'[Content_Types].xml',b:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
@@ -1287,7 +1346,7 @@ function exportXlsx(lid){
   {n:'xl/workbook.xml',b:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${XNS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sn}" sheetId="1" r:id="rId1"/></sheets></workbook>`},
   {n:'xl/_rels/workbook.xml.rels',b:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
   {n:'xl/styles.xml',b:XL_STYLES},
-  {n:'xl/worksheets/sheet1.xml',b:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${XNS}"><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="46" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/></cols><sheetData>${rows.join('')}</sheetData></worksheet>`}
+  {n:'xl/worksheets/sheet1.xml',b:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${XNS}"><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="46" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/><col min="5" max="5" width="9" customWidth="1"/></cols><sheetData>${rows.join('')}</sheetData></worksheet>`}
  ];
  shareOrDownload(zipStore(files),`Anotacoes_${fileSlug(l.title)}_${today()}.xlsx`,`Relatório: ${l.title||'lista'} — total ${BRL.format(tot)}`);
 }
@@ -1295,25 +1354,25 @@ function exportXlsx(lid){
 // ==================== Imagem da tabela (print pronto para mandar) ====================
 function shareTableImg(lid){
  const l=listOf(lid);if(!l)return;
- const it=listSorted(l),tot=listTotal(l);
+ const it=listSorted(l),tot=listTotal(l),adv=listAdv(l),pi=listPaidItens(l),saldo=listSaldo(l),temAbat=(adv+pi)>0,neg=saldo<0;
  if(!it.length){alert('Adicione ao menos um item antes de gerar a imagem.');return}
  try{
   const FAM='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
   const f=(w,s)=>`${w} ${s}px ${FAM}`;
-  const rows=it.map(x=>({d:ldate(x.date,true),n:x.name||'',c:x.cat||'',v:BRL.format(+x.amt||0)}));
+  const rows=it.map(x=>({d:ldate(x.date,true),n:x.name||'',c:x.cat||'',v:BRL.format(+x.amt||0),p:!!x.paid}));
   const W=1080,PAD=64,X0=48,X1=W-48,XD=72,XV=W-72,XDS=252;
   const m=document.createElement('canvas').getContext('2d');
   const fit=(t,fs,max)=>{m.font=fs;t=String(t||'');if(m.measureText(t).width<=max)return t;let s=t;
    while(s.length>1&&m.measureText(s+'…').width>max)s=s.slice(0,-1);return s+'…'};
   const descFS=f(600,32),valFS=f(700,32);
-  const descMax=XV-300-XDS;
+  const descMax=XV-300-XDS,descMaxPg=descMax-84; // pago: reserva espaço p/ etiqueta
   // layout
-  const rows2=rows.map(r=>({...r,n:fit(r.n,descFS,descMax),h:r.c?80:64}));
+  const rows2=rows.map(r=>({...r,n:fit(r.n,descFS,r.p?descMaxPg:descMax),h:r.c?80:64}));
   let y=16+44;
   y+=66; y+=42; y+=34;
   const headTop=y,headH=62; y+=headH+10;
   const rowsTop=y; rows2.forEach(r=>y+=r.h); y+=20;
-  const footTop=y,footH=112; y+=footH+36;
+  const footTop=y,footH=temAbat?218:112; y+=footH+36;
   const H=Math.round(y+34);
   // canvas
   const c=document.createElement('canvas'),x=c.getContext('2d'),sc=2;
@@ -1346,11 +1405,21 @@ function shareTableImg(lid){
    x.textAlign='left';
    x.font=f(500,26);x.fillStyle='#8A79A0';
    x.fillText(r.d,XD,ry+(cy?38:40));
-   x.font=descFS;x.fillStyle='#221033';
+   x.font=descFS;x.fillStyle=r.p?'#A293B5':'#221033';
    x.fillText(r.n,XDS,ry+(cy?36:44));
+   if(r.p){ // etiqueta PAGO ao lado da descrição
+    const bw=Math.min(78,x.measureText('PAGO').width+26),bx=XDS+x.measureText(r.n).width+12,by=ry+(cy?36:44)-24;
+    rr(bx,by,bw,30,15);x.fillStyle='rgba(14,158,144,.16)';x.fill();
+    x.fillStyle='#0E9A57';x.font=f(800,17);x.textAlign='center';
+    x.fillText('PAGO',bx+bw/2,by+21);x.textAlign='left';
+   }
    if(cy){x.font=f(400,24);x.fillStyle='#9C8FB0';x.fillText(cut(r.c,f(400,24),descMax),XDS,ry+66)}
-   x.textAlign='right';x.font=valFS;x.fillStyle='#221033';
+   x.textAlign='right';x.font=valFS;x.fillStyle=r.p?'#A293B5':'#221033';
    x.fillText(r.v,XV,ry+(cy?36:44));
+   if(r.p){ // valor riscado
+    const vw=x.measureText(r.v).width;
+    x.fillRect(XV-vw,ry+(cy?36:44)-10,vw,2);
+   }
    x.textAlign='left';
    x.fillStyle='#EFE8F6';x.fillRect(X0,ry+r.h-1,X1-X0,1);
    ry+=r.h;
@@ -1359,12 +1428,34 @@ function shareTableImg(lid){
   rr(X0,footTop,X1-X0,footH,20);
   const g2=x.createLinearGradient(X0,0,X1,0);g2.addColorStop(0,'#F0247E');g2.addColorStop(1,'#FF7A2F');
   x.fillStyle=g2;x.fill();
-  x.fillStyle='rgba(255,255,255,.92)';x.font=f(700,30);
-  x.fillText('TOTAL',XD,footTop+66);
-  x.fillStyle='rgba(255,255,255,.8)';x.font=f(500,22);
-  x.fillText(nItens(it.length),XD,footTop+94);
-  x.textAlign='right';x.fillStyle='#FFFFFF';x.font=f(800,48);
-  x.fillText(BRL.format(tot),XV,footTop+74);x.textAlign='left';
+  if(temAbat){
+   let fy=footTop+42;
+   x.textAlign='left';x.fillStyle='rgba(255,255,255,.95)';x.font=f(700,26);
+   x.fillText('TOTAL DE GASTOS',XD,fy);
+   x.textAlign='right';x.font=f(700,32);
+   x.fillText(BRL.format(tot),XV,fy);x.textAlign='left';
+   fy+=44;
+   x.font=f(500,24);x.fillStyle='rgba(255,255,255,.88)';
+   x.fillText('Adiantamento',XD,fy);
+   x.textAlign='right';x.fillText('− '+BRL.format(adv),XV,fy);x.textAlign='left';
+   fy+=40;
+   x.fillText(`Itens já pagos (${it.filter(z=>z.paid).length})`,XD,fy);
+   x.textAlign='right';x.fillText('− '+BRL.format(pi),XV,fy);x.textAlign='left';
+   fy+=26;
+   x.fillStyle='rgba(255,255,255,.45)';x.fillRect(XD,fy,XV-XD,1.5);
+   fy+=40;
+   x.fillStyle='#FFFFFF';x.font=f(800,28);
+   x.fillText(saldoLabel(l),XD,fy);
+   x.textAlign='right';x.font=f(800,42);
+   x.fillText(BRL.format(neg?-saldo:saldo),XV,fy);x.textAlign='left';
+  }else{
+   x.fillStyle='rgba(255,255,255,.92)';x.font=f(700,30);
+   x.fillText('TOTAL',XD,footTop+66);
+   x.fillStyle='rgba(255,255,255,.8)';x.font=f(500,22);
+   x.fillText(nItens(it.length),XD,footTop+94);
+   x.textAlign='right';x.fillStyle='#FFFFFF';x.font=f(800,48);
+   x.fillText(BRL.format(tot),XV,footTop+74);x.textAlign='left';
+  }
   // assinatura
   x.font=f(500,24);x.fillStyle='#A293B5';x.textAlign='center';
   x.fillText('Minhas Finanças',W/2,footTop+footH+34);
